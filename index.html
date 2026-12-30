@@ -1,0 +1,1588 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>無限カードゲーム</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        /* レアリティ別のカードデザイン */
+        .rarity-normal {
+            background: linear-gradient(135deg, #475569, #334155);
+            border: 2px solid #94a3b8;
+        }
+        .rarity-rare {
+            background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
+            border: 2px solid #60a5fa;
+            box-shadow: 0 0 8px rgba(96, 165, 250, 0.4);
+        }
+        .rarity-super {
+            background: linear-gradient(135deg, #7e22ce, #581c87);
+            border: 2px solid #c084fc;
+            box-shadow: 0 0 10px rgba(192, 132, 252, 0.5);
+        }
+        .rarity-hyper {
+            background: linear-gradient(135deg, #be123c, #881337);
+            border: 2px solid #fb7185;
+            box-shadow: 0 0 12px rgba(251, 113, 133, 0.6);
+        }
+        .rarity-ultra {
+            background: linear-gradient(135deg, #b45309, #78350f);
+            border: 2px solid #fbbf24;
+            box-shadow: 0 0 14px rgba(251, 191, 36, 0.7);
+        }
+        .rarity-legend {
+            background: linear-gradient(135deg, #06b6d4, #a855f7, #f59e0b);
+            border: 2px solid #fef08a;
+            box-shadow: 0 0 18px rgba(254, 240, 138, 0.9);
+            animation: rainbowGlow 3s linear infinite;
+        }
+        @keyframes rainbowGlow {
+            0% { filter: hue-rotate(0deg); }
+            100% { filter: hue-rotate(360deg); }
+        }
+        /* バトルアニメーション */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-2deg); }
+            40% { transform: translateX(8px) rotate(2deg); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .anim-shake { animation: shake 0.4s ease-in-out; }
+
+        @keyframes attackPlayer {
+            0% { transform: translateY(0) scale(1); }
+            40% { transform: translateY(-28px) scale(1.1); }
+            100% { transform: translateY(0) scale(1); }
+        }
+        .anim-attack-p { animation: attackPlayer 0.35s ease-out; }
+
+        @keyframes attackEnemy {
+            0% { transform: translateY(0) scale(1); }
+            40% { transform: translateY(28px) scale(1.1); }
+            100% { transform: translateY(0) scale(1); }
+        }
+        .anim-attack-e { animation: attackEnemy 0.35s ease-out; }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -45px) scale(1.2); }
+        }
+        .damage-popup {
+            position: absolute;
+            left: 50%;
+            top: 20%;
+            font-weight: 900;
+            pointer-events: none;
+            z-index: 50;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+            animation: floatUp 0.9s ease-out forwards;
+        }
+        /* トースト通知 */
+        #toast-notify {
+            position: fixed;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 80;
+            pointer-events: none;
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar { height: 6px; width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+    <!-- トースト通知 -->
+    <div id="toast-notify" class="opacity-0 -translate-y-2 bg-slate-900/95 border-2 border-pink-400 text-pink-200 px-4 py-2 rounded-xl shadow-2xl text-xs font-black whitespace-nowrap"></div>
+
+    <!-- ==================== スタート画面 ==================== -->
+    <div id="start-screen" class="w-full max-w-md bg-slate-800/90 backdrop-blur border border-slate-600 rounded-2xl p-5 shadow-2xl flex flex-col gap-4">
+        <div class="text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400 text-indigo-300 text-xs font-bold mb-2">2D カードバトル</div>
+            <h1 class="text-3xl sm:text-4xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-pink-400 to-cyan-300">
+                無限カードゲーム
+            </h1>
+            <p class="text-xs text-slate-400 mt-1">棒人間カードで強敵をなぎ倒し、限界に挑め！</p>
+        </div>
+
+        <!-- 棒人間ビジュアルプレビュー -->
+        <div class="flex justify-center items-center gap-6 py-2 bg-slate-900/60 rounded-xl border border-slate-700">
+            <svg width="56" height="56" viewBox="0 0 80 80">
+                <circle cx="40" cy="18" r="10" fill="none" stroke="#38bdf8" stroke-width="4"/>
+                <line x1="40" y1="28" x2="40" y2="52" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="20" y2="45" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="62" y2="25" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                <line x1="62" y1="25" x2="72" y2="10" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="25" y2="72" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="55" y2="72" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+            <span class="text-xl font-black text-amber-400">VS</span>
+            <svg width="56" height="56" viewBox="0 0 80 80">
+                <circle cx="40" cy="18" r="10" fill="none" stroke="#fb7185" stroke-width="4"/>
+                <path d="M32 10 L26 2 L36 8 M48 10 L54 2 L44 8" stroke="#fb7185" stroke-width="3" fill="none"/>
+                <line x1="40" y1="28" x2="40" y2="52" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="18" y2="25" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="60" y2="45" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="25" y2="72" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="55" y2="72" stroke="#fb7185" stroke-width="4" stroke-linecap="round"/>
+            </svg>
+        </div>
+
+        <!-- スタートボタン群 -->
+        <div class="flex flex-col gap-2">
+            <button id="btn-start" class="w-full py-3.5 rounded-xl font-black text-lg text-slate-900 bg-gradient-to-r from-amber-300 to-yellow-500 hover:from-amber-200 hover:to-yellow-400 active:scale-95 transition shadow-lg shadow-amber-500/20">
+                ゲームスタート
+            </button>
+            <button id="btn-new-game" class="hidden w-full py-2 rounded-xl font-bold text-xs text-slate-300 bg-slate-700 hover:bg-slate-600 transition">
+                最初から新規スタート（セーブを削除）
+            </button>
+            <button id="btn-open-cardlist" class="w-full py-2.5 rounded-xl font-bold text-sm text-cyan-200 bg-cyan-900/50 border border-cyan-600/60 hover:bg-cyan-800/60 active:scale-95 transition">
+                📖 特殊カード一覧を見る（全30種）
+            </button>
+        </div>
+
+        <!-- ランキング表示 -->
+        <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-700">
+            <h2 class="text-sm font-bold text-amber-300 mb-2 flex items-center gap-1">🏆 撃破数ランキング (TOP 10)</h2>
+            <div id="ranking-list" class="max-h-40 overflow-y-auto space-y-1 text-xs">
+                <!-- JSで描画 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 試合画面 ==================== -->
+    <div id="battle-screen" class="hidden w-full max-w-md flex flex-col gap-2">
+        <!-- 上部情報バー -->
+        <div class="flex items-center justify-between bg-slate-800/90 border border-slate-700 rounded-xl px-3 py-2 text-xs">
+            <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-indigo-600 font-bold" id="ui-turn">1ターン目</span>
+                <span class="font-bold text-amber-300" id="ui-turn-owner">あなたのターン</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-300 font-bold">撃破: <span id="ui-kills" class="text-emerald-400 text-sm">0</span></span>
+                <button id="btn-battle-cardlist" class="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-cyan-300 font-bold">図鑑</button>
+            </div>
+        </div>
+
+        <!-- 敵エリア -->
+        <div id="enemy-panel" class="relative bg-slate-800/90 border-2 border-rose-500/40 rounded-2xl p-3 shadow-lg transition">
+            <div class="flex items-center gap-3">
+                <!-- 敵棒人間カード -->
+                <div id="enemy-card-visual" class="w-16 h-20 rounded-xl bg-gradient-to-b from-slate-700 to-slate-900 border-2 border-rose-400 flex flex-col items-center justify-center shrink-0 relative">
+                    <span id="enemy-boss-badge" class="hidden absolute -top-2 -right-2 bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full animate-pulse">BOSS</span>
+                    <div id="enemy-svg-box"></div>
+                </div>
+                <!-- 敵ステータス -->
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-baseline">
+                        <h3 id="enemy-name" class="font-black text-sm text-rose-300 truncate">棒人間スライム</h3>
+                        <span class="text-[11px] font-bold text-slate-300">手札 <span id="enemy-hand-count" class="text-rose-300">5</span>/<span id="enemy-hand-max">5</span></span>
+                    </div>
+                    <!-- HPバー -->
+                    <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden mt-1 border border-slate-700">
+                        <div id="enemy-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-red-400 transition-all duration-300" style="width:100%"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-bold mt-0.5">
+                        <span class="text-rose-200">HP: <span id="enemy-hp">100</span>/<span id="enemy-max-hp">100</span></span>
+                        <span class="text-amber-200">攻:<span id="enemy-atk">20</span> 急:<span id="enemy-crit">15</span>% 倍:<span id="enemy-crit-mult">1.5</span>x 回:<span id="enemy-evade">10</span>%</span>
+                    </div>
+                    <!-- 敵バフ・デバフ -->
+                    <div id="enemy-status-icons" class="flex flex-wrap gap-1 mt-1 min-h-[18px]"></div>
+                </div>
+            </div>
+            <!-- 捜索モード時の敵手札表示 -->
+            <div id="enemy-hand-reveal" class="hidden mt-2 pt-2 border-t border-slate-700">
+                <div class="text-[10px] font-bold text-cyan-300 mb-1">👁 捜索中：敵の手札</div>
+                <div id="enemy-hand-cards" class="flex gap-1 overflow-x-auto pb-1"></div>
+            </div>
+        </div>
+
+        <!-- バトルログ -->
+        <div id="battle-log" class="bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-1.5 h-16 overflow-y-auto text-[11px] space-y-0.5 text-slate-200">
+            <div class="text-amber-300 font-bold">試合開始！あなたのターンです。</div>
+        </div>
+
+        <!-- プレイヤーエリア -->
+        <div id="player-panel" class="relative bg-slate-800/90 border-2 border-sky-500/50 rounded-2xl p-3 shadow-lg transition">
+            <div class="flex items-center gap-3">
+                <!-- プレイヤー棒人間カード -->
+                <div id="player-card-visual" class="w-16 h-20 rounded-xl bg-gradient-to-b from-slate-700 to-slate-900 border-2 border-sky-400 flex flex-col items-center justify-center shrink-0">
+                    <svg width="48" height="58" viewBox="0 0 80 80">
+                        <circle cx="40" cy="18" r="10" fill="none" stroke="#38bdf8" stroke-width="5"/>
+                        <path d="M35 16 L38 16 M42 16 L45 16" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+                        <line x1="40" y1="28" x2="40" y2="52" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="40" y1="35" x2="20" y2="44" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="40" y1="35" x2="60" y2="28" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="60" y1="28" x2="72" y2="12" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="40" y1="52" x2="26" y2="72" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="40" y1="52" x2="54" y2="72" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+                <!-- プレイヤーステータス -->
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between items-baseline">
+                        <h3 class="font-black text-sm text-sky-300">あなた</h3>
+                        <span class="text-[11px] font-bold text-slate-300">手札 <span id="player-hand-count" class="text-sky-300">5</span>/<span id="player-hand-max">5</span></span>
+                    </div>
+                    <!-- HPバー -->
+                    <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden mt-1 border border-slate-700">
+                        <div id="player-hp-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-300" style="width:100%"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-bold mt-0.5">
+                        <span class="text-emerald-200">HP: <span id="player-hp">150</span>/<span id="player-max-hp">150</span></span>
+                        <span class="text-amber-200">攻:<span id="player-atk">30</span> 急:<span id="player-crit">15</span>% 倍:<span id="player-crit-mult">1.5</span>x 回:<span id="player-evade">10</span>%</span>
+                    </div>
+                    <!-- プレイヤーバフ・デバフ -->
+                    <div id="player-status-icons" class="flex flex-wrap gap-1 mt-1 min-h-[18px]"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 行動カウント & アクションボタン -->
+        <div class="flex items-center justify-between gap-2 px-1 text-[11px] font-bold">
+            <span class="text-slate-300">特殊カード使用: <span id="ui-card-used" class="text-amber-300">0</span>/<span id="ui-card-limit">2</span></span>
+            <div class="flex items-center gap-1.5">
+                <span id="badge-double-atk" class="hidden px-1.5 py-0.5 rounded bg-orange-600/90 text-white text-[10px] font-black animate-pulse">⚡ 連撃×2 有効</span>
+                <span class="text-slate-300">攻撃: <span id="ui-attack-state" class="text-emerald-300">可能</span></span>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <button id="btn-attack" class="py-3 rounded-xl font-black text-base text-white bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-400 hover:to-orange-400 active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition shadow-lg">
+                ⚔️ 攻撃する
+            </button>
+            <button id="btn-end-turn" class="py-3 rounded-xl font-black text-base text-white bg-gradient-to-r from-indigo-500 to-blue-600 hover:from-indigo-400 hover:to-blue-500 active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition shadow-lg">
+                ⏭️ ターン終了
+            </button>
+        </div>
+
+        <!-- 手札エリア -->
+        <div class="bg-slate-900/70 border border-slate-700 rounded-2xl p-2">
+            <div class="text-[10px] font-bold text-slate-400 mb-1 flex justify-between">
+                <span>特殊カード手札（タップで詳細＆使用）</span>
+                <span id="seal-warning" class="text-rose-400 hidden">※手札封印中</span>
+            </div>
+            <div id="player-hand" class="flex gap-2 overflow-x-auto pb-1 min-h-[96px]">
+                <!-- JSでカード描画 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== カード詳細・使用確認モーダル ==================== -->
+    <div id="card-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-slate-800 border-2 border-slate-500 rounded-2xl p-5 shadow-2xl flex flex-col gap-3">
+            <div class="flex justify-between items-center">
+                <span id="modal-card-rarity" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-700 text-white">ノーマル</span>
+                <button id="btn-close-card-modal" class="text-slate-400 hover:text-white text-xl font-bold leading-none">&times;</button>
+            </div>
+            <div id="modal-card-icon" class="text-4xl text-center py-2"></div>
+            <h3 id="modal-card-name" class="text-xl font-black text-center text-white">シールド</h3>
+            <p id="modal-card-desc" class="text-sm text-slate-200 bg-slate-900/70 p-3 rounded-xl border border-slate-700 leading-relaxed"></p>
+            <div class="grid grid-cols-2 gap-2 mt-1">
+                <button id="btn-cancel-card" class="py-2.5 rounded-xl font-bold text-sm bg-slate-700 hover:bg-slate-600 text-slate-200">キャンセル</button>
+                <button id="btn-use-card" class="py-2.5 rounded-xl font-black text-sm bg-gradient-to-r from-amber-400 to-orange-500 text-slate-900 hover:from-amber-300 hover:to-orange-400">使用する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 指定シャッフル選択モーダル ==================== -->
+    <div id="pick-shuffle-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-slate-800 border-2 border-blue-400 rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
+            <h3 class="text-base font-black text-center text-blue-300">指定シャッフル：入れ替えるカードを1枚選択</h3>
+            <div id="pick-shuffle-list" class="flex flex-col gap-2 max-h-60 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 能力選択画面（敵撃破時） ==================== -->
+    <div id="reward-screen" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-800 border-2 border-amber-400 rounded-2xl p-5 shadow-2xl flex flex-col gap-3">
+            <div class="text-center">
+                <h2 class="text-2xl font-black text-amber-300">🎉 敵を撃破！</h2>
+                <p id="reward-subtitle" class="text-xs text-slate-300 mt-1">現在の撃破数: 1回 ／ 能力を1つ選んでください</p>
+                <div id="boss-bonus-banner" class="hidden mt-2 bg-rose-900/60 border border-rose-400 rounded-xl p-2 text-xs text-rose-200 font-bold">
+                    👑 ボス撃破ボーナス獲得！<br>HP50%回復・HP上限+20・攻撃力+10
+                </div>
+                <div id="milestone-banner" class="hidden mt-2 bg-cyan-900/60 border border-cyan-400 rounded-xl p-2 text-xs text-cyan-200 font-bold"></div>
+            </div>
+
+            <div id="reward-options" class="flex flex-col gap-2.5 my-1">
+                <!-- JSで3つの選択肢 -->
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700">
+                <button id="btn-reroll" class="py-2.5 rounded-xl font-bold text-sm bg-purple-600 hover:bg-purple-500 text-white disabled:opacity-40 disabled:pointer-events-none transition">
+                    🔄 やり直し (残1回)
+                </button>
+                <button id="btn-save-quit" class="py-2.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                    💾 セーブして戻る
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 特殊カード一覧モーダル ==================== -->
+    <div id="cardlist-modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3">
+        <div class="w-full max-w-md max-h-[85vh] bg-slate-800 border border-slate-600 rounded-2xl p-4 shadow-2xl flex flex-col">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-700">
+                <h2 class="text-lg font-black text-cyan-300">📖 特殊カード一覧 (全30種)</h2>
+                <button id="btn-close-cardlist" class="text-slate-400 hover:text-white text-2xl font-bold leading-none">&times;</button>
+            </div>
+            <div id="cardlist-content" class="overflow-y-auto flex-1 py-2 space-y-2 pr-1">
+                <!-- JSで一覧描画 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ゲームオーバー画面 ==================== -->
+    <div id="gameover-screen" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-slate-800 border-2 border-rose-500 rounded-2xl p-6 shadow-2xl text-center flex flex-col gap-4">
+            <h2 class="text-3xl font-black text-rose-500">GAME OVER</h2>
+            <div class="bg-slate-900/80 rounded-xl p-3 border border-slate-700">
+                <div class="text-xs text-slate-400">今回の撃破数</div>
+                <div id="go-kills" class="text-4xl font-black text-amber-300">0</div>
+            </div>
+            <p class="text-xs text-slate-400">ランキングに記録されました。<br>（セーブデータがある場合は削除されます）</p>
+            <button id="btn-go-title" class="w-full py-3 rounded-xl font-black text-base bg-gradient-to-r from-amber-300 to-yellow-500 text-slate-900">
+                スタート画面へ戻る
+            </button>
+        </div>
+    </div>
+
+    <script>
+    // ==================== 定数・データ定義 ====================
+    const STORAGE_RANKING = 'mugen_card_ranking_v1';
+    const STORAGE_SAVE = 'mugen_card_save_v1';
+
+    const RARITIES = {
+        normal: { key: 'normal', label: 'ノーマル', class: 'rarity-normal', textColor: 'text-slate-200', baseWeight: 45 },
+        rare:   { key: 'rare',   label: 'レア',     class: 'rarity-rare',   textColor: 'text-blue-300',  baseWeight: 25 },
+        super:  { key: 'super',  label: 'スーパーレア', class: 'rarity-super', textColor: 'text-purple-300', baseWeight: 15 },
+        hyper:  { key: 'hyper',  label: 'ハイパーレア', class: 'rarity-hyper', textColor: 'text-rose-300',   baseWeight: 9 },
+        ultra:  { key: 'ultra',  label: 'ウルトラレア', class: 'rarity-ultra', textColor: 'text-amber-300',  baseWeight: 4.5 },
+        legend: { key: 'legend', label: 'レジェンドレア', class: 'rarity-legend', textColor: 'text-yellow-200', baseWeight: 1.5 }
+    };
+
+    const CARDS = [
+        // ノーマル
+        { id: 'shield', name: 'シールド', rarity: 'normal', icon: '🛡️', desc: '攻撃がそのターン出来なくなるかわりに、次の敵のターンの攻撃を50%カット' },
+        { id: 'food', name: 'フード', rarity: 'normal', icon: '🍙', desc: '一度プレイヤーの体力を10%回復' },
+        { id: 'shoes', name: 'シューズ', rarity: 'normal', icon: '👟', desc: '次の相手のターンのみ回避率を＋10%' },
+        { id: 'drink', name: 'ドリンク', rarity: 'normal', icon: '🥤', desc: 'そのターンのプレイヤーの急所率を＋10%' },
+        { id: 'stone', name: '石ころ', rarity: 'normal', icon: '🪨', desc: '相手に5ダメージを与える' },
+        // レア
+        { id: 'shuffle', name: 'シャッフル', rarity: 'rare', icon: '🔀', desc: '自分の手札をすべてランダムに変える' },
+        { id: 'search', name: '捜索', rarity: 'rare', icon: '🔍', desc: 'このターンの間だけ敵の手札をすべて見ることができる' },
+        { id: 'pick_shuffle', name: '指定シャッフル', rarity: 'rare', icon: '🎯', desc: '自分の手札から一枚を選びランダムに変える' },
+        // スーパーレア
+        { id: 'abs_defense', name: '絶対防御', rarity: 'super', icon: '🔰', desc: '次のターンの敵の攻撃を50%の確率で50%カットする' },
+        { id: 'double_atk', name: '連撃', rarity: 'super', icon: '⚔️', desc: 'このターンの攻撃力が2倍になる' },
+        { id: 'vampire', name: '吸血', rarity: 'super', icon: '🧛', desc: 'このターンで与えた攻撃ダメージの半分回復する' },
+        { id: 'curse', name: '呪い', rarity: 'super', icon: '💀', desc: '次のターンに相手から攻撃を受けた時、相手にも相手の攻撃力の半分のダメージが入る' },
+        { id: 'sports_drink', name: 'スポーツドリンク', rarity: 'super', icon: '🧃', desc: '次の相手のターンのみ回避率を＋30%' },
+        { id: 'rush', name: '猪突猛進', rarity: 'super', icon: '🐗', desc: '自分が10ダメージをくらう代わりに相手に40ダメージを与える' },
+        // ハイパーレア
+        { id: 'sword_hunt', name: '刀狩り令', rarity: 'hyper', icon: '📜', desc: '相手の手札から一枚をランダムになくす' },
+        { id: 'slow', name: '鈍足', rarity: 'hyper', icon: '🐌', desc: 'このターンに攻撃したとき、次の相手のターンだけ相手の回避率を－10%' },
+        { id: 'konnyaku', name: 'こんにゃく', rarity: 'hyper', icon: '🍮', desc: 'このターンに攻撃したとき、次の相手の急所率を－10%' },
+        { id: 'gift', name: 'ギフト', rarity: 'hyper', icon: '🎁', desc: '相手と自分の手札から一枚ランダムに交換する' },
+        { id: 'cake', name: 'ケーキ', rarity: 'hyper', icon: '🍰', desc: '体力を40%回復' },
+        { id: 'clover', name: '四つ葉のクローバー', rarity: 'hyper', icon: '🍀', desc: 'そのターンのみ確率で発動する特殊カード(絶対防御、攻撃封印、手札封印、不死鳥の加護、回復阻止)の発動確率を90%にする（※撃破10回達成後から出現）', minKills: 10 },
+        { id: 'invest', name: '投資', rarity: 'hyper', icon: '📈', desc: '次の発動者のターンのみもらえる特殊カードのレアリティがハイパーレア以上になる（※撃破35回達成後から出現）', minKills: 35 },
+        // ウルトラレア
+        { id: 'seal_atk', name: '攻撃封印', rarity: 'ultra', icon: '⛓️', desc: '50%の確率で次の相手のターンのみ攻撃をできなくする' },
+        { id: 'seal_hand', name: '手札封印', rarity: 'ultra', icon: '🚫', desc: '30%の確率で次の相手のターンのみ手札を使えないようにする' },
+        { id: 'force_shuffle', name: '強制シャッフル', rarity: 'ultra', icon: '🌪️', desc: '相手の手札をすべてランダムに変更する' },
+        { id: 'bomb', name: 'ボム', rarity: 'ultra', icon: '💣', desc: '相手の現在の体力の10%分の割合ダメージを与える（※撃破20回達成後から出現）', minKills: 20 },
+        { id: 'death_slot', name: 'デススロット', rarity: 'ultra', icon: '🎰', desc: '相手かプレイヤーのどちらかが現在の体力の50%を失う（※撃破25回達成後から出現）', minKills: 25 },
+        { id: 'heal_block', name: '回復阻止', rarity: 'ultra', icon: '💔', desc: '50%の確率で相手の次のターンのみ回復系の特殊カード(ケーキ、フード、吸血)を使えなくする' },
+        // レジェンドレア
+        { id: 'my_turn', name: 'ずっと俺のターン！！', rarity: 'legend', icon: '⏳', desc: '次のターンも自分になる' },
+        { id: 'phoenix', name: '不死鳥の加護', rarity: 'legend', icon: '🔥', desc: 'この次のターンで倒された時に50%の確率で体力が30%回復して一度生き返る' },
+        { id: 'one_more', name: 'もう一回遊べるドン！！', rarity: 'legend', icon: '🥁', desc: 'そのターンのみ発動者の特殊カードの使用回数を＋2する（※撃破30回達成後から出現）', minKills: 30 }
+    ];
+
+    const UPGRADES = [
+        { id: 'hp_max', title: '体力上限 +30', desc: '最大HPが30増えます（その分は回復しません）', icon: '❤️‍🔥' },
+        { id: 'atk', title: '攻撃力 +15', desc: '攻撃力が15増えます', icon: '⚔️' },
+        { id: 'crit', title: '急所率 +5%', desc: '急所率が5%上がります（上限70%）', icon: '🎯' },
+        { id: 'crit_mult', title: '急所倍率 +0.1倍', desc: 'クリティカル時のダメージ倍率が+0.1倍', icon: '💥' },
+        { id: 'evade', title: '回避率 +5%', desc: '回避率が5%上がります（上限40%）', icon: '💨' },
+        { id: 'heal', title: '体力を45%回復', desc: '最大HPの45%分、現在HPを回復します', icon: '💚' }
+    ];
+
+    const ENEMY_NAMES = [
+        '棒人間ファイター', '棒人間アーチャー', '棒人間ニンジャ', '棒人間ナイト',
+        '棒人間ウィザード', '棒人間サムライ', '棒人間バイキング', '棒人間アサシン'
+    ];
+
+    // ==================== ゲーム状態 ====================
+    let state = {
+        kills: 0,
+        turn: 1,
+        isPlayerTurn: true,
+        busy: false,
+        rerollUsed: false,
+        selectedCardIndex: null,
+        enemyReveal: false,
+        playerCardsUsed: 0,
+        playerAttacked: false,
+        enemyCardsUsed: 0,
+        playerExtraCardUses: 0,
+        enemyExtraCardUses: 0,
+        playerTurnFlags: { doubleAttack: false },
+        enemyTurnFlags: { doubleAttack: false },
+        player: null,
+        enemy: null
+    };
+
+    function createInitialPlayer() {
+        return {
+            hp: 150,
+            maxHp: 150,
+            atk: 30,
+            crit: 15,
+            critMult: 1.5,
+            evade: 10,
+            hand: [],
+            buffs: {}
+        };
+    }
+
+    function getHandMax() {
+        return state.kills >= 40 ? 7 : 5;
+    }
+    function getCardUseLimit(isEnemy = false) {
+        const base = state.kills >= 50 ? 3 : 2;
+        return base + (isEnemy ? (state.enemyExtraCardUses || 0) : (state.playerExtraCardUses || 0));
+    }
+
+    // ==================== ヘルパー関数 ====================
+    function getCardById(id) {
+        return CARDS.find(c => c.id === id);
+    }
+
+    function drawRandomCard(existingHand, isEnemy = false, minRarity = null) {
+        const hasLegend = existingHand.some(c => c.rarity === 'legend');
+        const boost = isEnemy ? Math.min(state.kills * 0.4, 20) : 0;
+        const allowedHyperUp = minRarity === 'hyper' ? ['hyper', 'ultra', 'legend'] : null;
+
+        const pool = [];
+        for (const rKey in RARITIES) {
+            if (allowedHyperUp && !allowedHyperUp.includes(rKey)) continue;
+            if (rKey === 'legend' && hasLegend) continue;
+            let w = RARITIES[rKey].baseWeight;
+            if (isEnemy) {
+                if (rKey === 'normal') w = Math.max(15, w - boost * 1.2);
+                else w += boost * (rKey === 'rare' ? 0.3 : rKey === 'super' ? 0.25 : rKey === 'hyper' ? 0.2 : rKey === 'ultra' ? 0.15 : 0.1);
+            }
+            const rCards = CARDS.filter(c => c.rarity === rKey && (!c.minKills || state.kills >= c.minKills));
+            if (rCards.length === 0) continue;
+            rCards.forEach(c => pool.push({ card: c, weight: w / rCards.length }));
+        }
+
+        const total = pool.reduce((s, p) => s + p.weight, 0);
+        if (total <= 0) return { ...CARDS[0] };
+        let rand = Math.random() * total;
+        for (const p of pool) {
+            rand -= p.weight;
+            if (rand <= 0) return { ...p.card };
+        }
+        return { ...CARDS[0] };
+    }
+
+    function fillHand(unit, targetSize, isEnemy = false, minRarity = null) {
+        while (unit.hand.length < targetSize) {
+            unit.hand.push(drawRandomCard(unit.hand, isEnemy, minRarity));
+        }
+    }
+
+    function logMsg(text, colorClass = 'text-slate-200') {
+        const box = document.getElementById('battle-log');
+        const div = document.createElement('div');
+        div.className = colorClass;
+        div.textContent = text;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    function showPopup(targetId, text, color = '#fbbf24') {
+        const parent = document.getElementById(targetId);
+        const el = document.createElement('div');
+        el.className = 'damage-popup text-xl';
+        el.style.color = color;
+        el.textContent = text;
+        parent.appendChild(el);
+        setTimeout(() => el.remove(), 900);
+    }
+
+    function animateEl(id, cls) {
+        const el = document.getElementById(id);
+        el.classList.remove(cls);
+        void el.offsetWidth;
+        el.classList.add(cls);
+    }
+
+    let toastTimer = null;
+    function showToast(text, borderClass = 'border-pink-400 text-pink-200') {
+        const el = document.getElementById('toast-notify');
+        if (!el) return;
+        el.className = `fixed top-3.5 left-1/2 -translate-x-1/2 z-[80] pointer-events-none transition duration-200 bg-slate-900/95 border-2 ${borderClass} px-4 py-2 rounded-xl shadow-2xl text-xs font-black whitespace-nowrap opacity-100`;
+        el.textContent = text;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            el.classList.remove('opacity-100');
+            el.classList.add('opacity-0', '-translate-y-2');
+        }, 2400);
+    }
+
+    function normalizeHandConstraints(unit, isEnemy = false) {
+        const handMax = getHandMax();
+        // 手札上限チェック
+        while (unit.hand.length > handMax) {
+            unit.hand.pop();
+        }
+        // レジェンドレア所持上限（1枚まで）チェック
+        let legendCount = 0;
+        unit.hand = unit.hand.map(card => {
+            if (card.rarity === 'legend') {
+                legendCount++;
+                if (legendCount > 1) {
+                    const nonLegendPool = CARDS.filter(c => c.rarity !== 'legend');
+                    const replacement = nonLegendPool[Math.floor(Math.random() * nonLegendPool.length)];
+                    return { ...replacement };
+                }
+            }
+            return card;
+        });
+        void isEnemy;
+    }
+
+    function hasLegendInHand(hand, excludeIndex = -1) {
+        return hand.some((c, i) => i !== excludeIndex && c && c.rarity === 'legend');
+    }
+
+    // ==================== 敵生成 ====================
+    function spawnEnemy() {
+        const nextStage = state.kills + 1;
+        const isBoss = (nextStage % 20 === 0);
+        const baseHp = 90 + state.kills * 16;
+        const baseAtk = 20 + state.kills * 3;
+        const hp = isBoss ? Math.round(baseHp * 1.45) : baseHp;
+        const atk = isBoss ? Math.round(baseAtk * 1.25) : baseAtk;
+        const nameBase = ENEMY_NAMES[state.kills % ENEMY_NAMES.length];
+
+        state.enemy = {
+            name: isBoss ? `【BOSS】魔神${nameBase}` : `${nameBase} Lv.${nextStage}`,
+            isBoss,
+            hp,
+            maxHp: hp,
+            atk,
+            crit: 15,
+            critMult: 1.5,
+            evade: 10,
+            hand: [],
+            buffs: {}
+        };
+        fillHand(state.enemy, getHandMax(), true);
+
+        // 敵SVG描画
+        const color = isBoss ? '#f43f5e' : '#fb7185';
+        const extra = isBoss
+            ? `<path d="M26 12 L20 2 L34 8 M54 12 L60 2 L46 8" stroke="#fbbf24" stroke-width="4" fill="none"/>`
+            : `<path d="M32 10 L26 4 M48 10 L54 4" stroke="${color}" stroke-width="3"/>`;
+        document.getElementById('enemy-svg-box').innerHTML = `
+            <svg width="48" height="58" viewBox="0 0 80 80">
+                ${extra}
+                <circle cx="40" cy="18" r="10" fill="none" stroke="${color}" stroke-width="5"/>
+                <line x1="40" y1="28" x2="40" y2="52" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="18" y2="25" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="35" x2="62" y2="45" stroke="${color}" stroke-width="4" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="25" y2="72" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+                <line x1="40" y1="52" x2="55" y2="72" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+            </svg>`;
+        document.getElementById('enemy-boss-badge').classList.toggle('hidden', !isBoss);
+    }
+
+    // ==================== 試合開始 ====================
+    function startMatch() {
+        state.turn = 1;
+        state.isPlayerTurn = true;
+        state.busy = false;
+        state.enemyReveal = false;
+        state.playerCardsUsed = 0;
+        state.playerAttacked = false;
+        state.enemyCardsUsed = 0;
+        state.playerExtraCardUses = 0;
+        state.enemyExtraCardUses = 0;
+        state.playerTurnFlags = { doubleAttack: false };
+        state.enemyTurnFlags = { doubleAttack: false };
+        state.player.buffs = {};
+        state.player.hand = [];
+
+        fillHand(state.player, getHandMax(), false);
+        spawnEnemy();
+
+        document.getElementById('battle-log').innerHTML = '';
+        if (state.enemy.isBoss) {
+            logMsg(`⚠️ ボス「${state.enemy.name}」が出現！`, 'text-rose-400 font-black');
+        } else {
+            logMsg(`${state.enemy.name} が現れた！あなたのターンです。`, 'text-amber-300 font-bold');
+        }
+        showScreen('battle-screen');
+        renderBattle();
+    }
+
+    function showScreen(id) {
+        ['start-screen', 'battle-screen', 'reward-screen', 'gameover-screen'].forEach(s => {
+            document.getElementById(s).classList.toggle('hidden', s !== id);
+        });
+    }
+
+    // ==================== 描画更新 ====================
+    function renderBuffIcons(containerId, buffs) {
+        const box = document.getElementById(containerId);
+        box.innerHTML = '';
+        const labels = {
+            shield: ['🛡️半減', 'bg-slate-600'],
+            abs_defense: ['🔰50%半減', 'bg-purple-700'],
+            double_atk: ['⚔️2倍', 'bg-orange-600'],
+            vampire: ['🧛吸血', 'bg-rose-700'],
+            curse: ['💀呪い', 'bg-fuchsia-700'],
+            phoenix: ['🔥不死鳥', 'bg-amber-600'],
+            my_turn: ['⏳連続ターン', 'bg-cyan-600'],
+            seal_atk: ['⛓️攻封', 'bg-red-800'],
+            seal_hand: ['🚫札封', 'bg-red-900'],
+            evade_up: ['💨回+10%', 'bg-sky-700'],
+            evade_up_30: ['🧃回+30%', 'bg-cyan-600'],
+            crit_up: ['🎯急+10%', 'bg-amber-700'],
+            evade_down: ['🐌回-10%', 'bg-stone-600'],
+            crit_down: ['🍮急-10%', 'bg-stone-600'],
+            slow_next: ['🐌鈍足付与', 'bg-indigo-700'],
+            konnyaku_next: ['🍮こんにゃく', 'bg-indigo-700'],
+            clover: ['🍀確率90%', 'bg-emerald-600'],
+            invest: ['📈次HR以上', 'bg-pink-700'],
+            heal_block: ['💔回復阻止', 'bg-rose-800']
+        };
+        for (const k in buffs) {
+            if (buffs[k]) {
+                const info = labels[k];
+                if (!info) continue;
+                const sp = document.createElement('span');
+                sp.className = `px-1.5 py-0.5 rounded text-[9px] font-bold text-white ${info[1]}`;
+                sp.textContent = info[0];
+                box.appendChild(sp);
+            }
+        }
+    }
+
+    function renderBattle() {
+        const p = state.player;
+        const e = state.enemy;
+        const handMax = getHandMax();
+        const cardLimit = getCardUseLimit();
+
+        document.getElementById('ui-turn').textContent = `${state.turn}ターン目`;
+        document.getElementById('ui-turn-owner').textContent = state.isPlayerTurn ? 'あなたのターン' : '敵のターン';
+        document.getElementById('ui-turn-owner').className = state.isPlayerTurn ? 'font-bold text-amber-300' : 'font-bold text-rose-400';
+        document.getElementById('ui-kills').textContent = state.kills;
+
+        // 敵ステータス
+        document.getElementById('enemy-name').textContent = e.name;
+        document.getElementById('enemy-hp').textContent = Math.max(0, e.hp);
+        document.getElementById('enemy-max-hp').textContent = e.maxHp;
+        document.getElementById('enemy-hp-bar').style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
+        document.getElementById('enemy-atk').textContent = e.atk;
+        document.getElementById('enemy-crit').textContent = e.crit;
+        document.getElementById('enemy-crit-mult').textContent = e.critMult.toFixed(1);
+        document.getElementById('enemy-evade').textContent = e.evade;
+        document.getElementById('enemy-hand-count').textContent = e.hand.length;
+        document.getElementById('enemy-hand-max').textContent = handMax;
+        renderBuffIcons('enemy-status-icons', e.buffs);
+
+        // 捜索中の敵手札
+        const rev = document.getElementById('enemy-hand-reveal');
+        rev.classList.toggle('hidden', !state.enemyReveal);
+        if (state.enemyReveal) {
+            const box = document.getElementById('enemy-hand-cards');
+            box.innerHTML = '';
+            e.hand.forEach(c => {
+                const r = RARITIES[c.rarity];
+                const d = document.createElement('div');
+                d.className = `shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold text-white ${r.class}`;
+                d.textContent = `${c.icon} ${c.name}`;
+                box.appendChild(d);
+            });
+        }
+
+        // プレイヤーステータス
+        document.getElementById('player-hp').textContent = Math.max(0, p.hp);
+        document.getElementById('player-max-hp').textContent = p.maxHp;
+        document.getElementById('player-hp-bar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+        document.getElementById('player-atk').textContent = p.atk;
+        document.getElementById('player-crit').textContent = p.crit;
+        document.getElementById('player-crit-mult').textContent = p.critMult.toFixed(1);
+        document.getElementById('player-evade').textContent = p.evade;
+        document.getElementById('player-hand-count').textContent = p.hand.length;
+        document.getElementById('player-hand-max').textContent = handMax;
+        renderBuffIcons('player-status-icons', p.buffs);
+
+        // 行動回数 & ボタン状態
+        document.getElementById('ui-card-used').textContent = state.playerCardsUsed;
+        document.getElementById('ui-card-limit').textContent = cardLimit;
+        const isDoubleAtkActive = !!(state.playerTurnFlags.doubleAttack || p.buffs.double_atk);
+        document.getElementById('badge-double-atk').classList.toggle('hidden', !isDoubleAtkActive);
+        const canAtk = state.isPlayerTurn && !state.busy && !state.playerAttacked && !p.buffs.seal_atk && !p.buffs.no_atk_turn;
+        document.getElementById('ui-attack-state').textContent = state.playerAttacked ? '済' : (p.buffs.seal_atk || p.buffs.no_atk_turn) ? '不可' : '可能';
+        document.getElementById('btn-attack').disabled = !canAtk;
+        document.getElementById('btn-end-turn').disabled = !state.isPlayerTurn || state.busy;
+        document.getElementById('seal-warning').classList.toggle('hidden', !p.buffs.seal_hand);
+
+        // プレイヤー手札
+        const handEl = document.getElementById('player-hand');
+        handEl.innerHTML = '';
+        const canUseCardNow = state.isPlayerTurn && !state.busy && !p.buffs.seal_hand && state.playerCardsUsed < cardLimit;
+        p.hand.forEach((c, idx) => {
+            const r = RARITIES[c.rarity];
+            const btn = document.createElement('button');
+            btn.className = `shrink-0 w-24 h-24 rounded-xl p-1.5 flex flex-col items-center justify-between text-white transition ${r.class} ${canUseCardNow ? 'active:scale-95' : 'opacity-45 grayscale cursor-not-allowed'}`;
+            btn.disabled = !canUseCardNow;
+            btn.innerHTML = `
+                <span class="text-[8px] font-black px-1.5 py-0.5 rounded bg-black/40">${r.label}</span>
+                <span class="text-2xl leading-none">${c.icon}</span>
+                <span class="text-[10px] font-black leading-tight text-center line-clamp-2">${c.name}</span>
+            `;
+            btn.onclick = () => openCardModal(idx);
+            handEl.appendChild(btn);
+        });
+    }
+
+    // ==================== カードモーダル・使用 ====================
+    function openCardModal(idx) {
+        if (!state.isPlayerTurn || state.busy) return;
+        if (state.player.buffs.seal_hand) {
+            showToast('🚫 手札封印中のため使用できません', 'border-rose-400 text-rose-200');
+            return;
+        }
+        const cardLimit = getCardUseLimit(false);
+        if (state.playerCardsUsed >= cardLimit) {
+            showToast(`⚠️ このターンはこれ以上使えません（上限${cardLimit}枚）`, 'border-amber-400 text-amber-200');
+            return;
+        }
+        const c = state.player.hand[idx];
+        if (!c) return;
+        if (state.player.buffs.heal_block && ['cake', 'food', 'vampire'].includes(c.id)) {
+            showToast('💔 回復阻止中のため使用できません', 'border-rose-400 text-rose-200');
+            return;
+        }
+        state.selectedCardIndex = idx;
+        const r = RARITIES[c.rarity];
+
+        document.getElementById('modal-card-rarity').textContent = r.label;
+        document.getElementById('modal-card-rarity').className = `text-[10px] font-black px-2 py-0.5 rounded-full bg-black/50 ${r.textColor}`;
+        document.getElementById('modal-card-icon').textContent = c.icon;
+        document.getElementById('modal-card-name').textContent = c.name;
+        document.getElementById('modal-card-desc').textContent = c.desc;
+        document.getElementById('card-modal').classList.remove('hidden');
+    }
+
+    // ==================== 特殊カード効果の実行 ====================
+    function executeCard(card, user, target, isPlayer) {
+        const uName = isPlayer ? 'あなた' : '敵';
+        const uPanel = isPlayer ? 'player-panel' : 'enemy-panel';
+        const tPanel = isPlayer ? 'enemy-panel' : 'player-panel';
+
+        switch (card.id) {
+            case 'shield':
+                user.buffs.shield = true;
+                if (isPlayer) {
+                    state.playerAttacked = true;
+                } else {
+                    user.buffs.no_atk_turn = true;
+                }
+                logMsg(`${uName}は「シールド」を発動！攻撃不可のかわり、次の被ダメージを50%カット。`, 'text-cyan-300');
+                break;
+            case 'food': {
+                const heal = Math.round(user.maxHp * 0.1);
+                user.hp = Math.min(user.maxHp, user.hp + heal);
+                showPopup(uPanel, `+${heal}`, '#34d399');
+                logMsg(`${uName}は「フード」でHPを${heal}回復！`, 'text-emerald-300');
+                break;
+            }
+            case 'sports_drink':
+                user.buffs.evade_up_30 = true;
+                logMsg(`${uName}は「スポーツドリンク」を発動！次の相手ターンの回避率+30%。`, 'text-cyan-300 font-bold');
+                break;
+            case 'rush':
+                user.hp -= 10;
+                target.hp -= 40;
+                animateEl(uPanel, 'anim-shake');
+                animateEl(tPanel, 'anim-shake');
+                showPopup(uPanel, '-10', '#fb7185');
+                showPopup(tPanel, '-40', '#f97316');
+                logMsg(`${uName}は「猪突猛進」！自分に10ダメージ、相手に40ダメージ！`, 'text-orange-300 font-bold');
+                checkBattleEnd();
+                break;
+            case 'shoes':
+                user.buffs.evade_up = true;
+                logMsg(`${uName}は「シューズ」を発動！次の相手ターンの回避率+10%。`, 'text-sky-300');
+                break;
+            case 'drink':
+                user.buffs.crit_up = true;
+                logMsg(`${uName}は「ドリンク」を発動！このターンの急所率+10%。`, 'text-amber-300');
+                break;
+            case 'stone':
+                target.hp -= 5;
+                animateEl(tPanel, 'anim-shake');
+                showPopup(tPanel, '-5', '#fb7185');
+                logMsg(`${uName}は「石ころ」を投げつけ、5ダメージ！`, 'text-rose-200');
+                checkBattleEnd();
+                break;
+            case 'shuffle': {
+                const count = user.hand.length;
+                user.hand = [];
+                fillHand(user, count, !isPlayer);
+                logMsg(`${uName}は「シャッフル」で手札をすべて入れ替えた！`, 'text-blue-300');
+                break;
+            }
+            case 'search':
+                if (isPlayer) {
+                    state.enemyReveal = true;
+                    logMsg(`あなたは「捜索」を発動！このターンの間、敵の手札が見えるようになった。`, 'text-cyan-300');
+                } else {
+                    logMsg(`敵は「捜索」を発動した。`, 'text-rose-300');
+                }
+                break;
+            case 'pick_shuffle':
+                if (isPlayer) {
+                    if (user.hand.length === 0) {
+                        logMsg('入れ替える手札がありません。', 'text-slate-400');
+                        break;
+                    }
+                    openPickShuffleModal();
+                } else if (user.hand.length > 0) {
+                    const rIdx = Math.floor(Math.random() * user.hand.length);
+                    user.hand[rIdx] = drawRandomCard(user.hand, true);
+                    normalizeHandConstraints(user, true);
+                    logMsg(`敵は「指定シャッフル」で手札を1枚入れ替えた。`, 'text-rose-300');
+                }
+                break;
+            case 'abs_defense':
+                user.buffs.abs_defense = true;
+                logMsg(`${uName}は「絶対防御」を発動！次の被弾時50%の確率でダメージ半減。`, 'text-purple-300');
+                break;
+            case 'double_atk':
+                if (isPlayer) {
+                    state.playerTurnFlags.doubleAttack = true;
+                } else {
+                    state.enemyTurnFlags.doubleAttack = true;
+                }
+                user.buffs.double_atk = true;
+                logMsg(`${uName}は「連撃」を発動！⚡ 連撃×2 有効（このターンの攻撃力が2倍）。`, 'text-orange-300 font-bold');
+                break;
+            case 'vampire':
+                user.buffs.vampire = true;
+                logMsg(`${uName}は「吸血」を発動！このターン与えた攻撃ダメージの半分回復。`, 'text-rose-300');
+                break;
+            case 'curse':
+                user.buffs.curse = true;
+                logMsg(`${uName}は「呪い」を付与！次の被弾時に相手へ攻撃力の半分反射。`, 'text-fuchsia-300');
+                break;
+            case 'sword_hunt':
+                if (target.hand.length > 0) {
+                    const idx = Math.floor(Math.random() * target.hand.length);
+                    const removed = target.hand.splice(idx, 1)[0];
+                    logMsg(`${uName}は「刀狩り令」で相手の「${removed.name}」を奪い去った！`, 'text-pink-300');
+                } else {
+                    logMsg(`${uName}は「刀狩り令」を使ったが相手の手札は空だった。`, 'text-slate-400');
+                }
+                break;
+            case 'slow':
+                user.buffs.slow_next = true;
+                logMsg(`${uName}は「鈍足」！このターン攻撃すると次の相手回避率-10%。`, 'text-indigo-300');
+                break;
+            case 'konnyaku':
+                user.buffs.konnyaku_next = true;
+                logMsg(`${uName}は「こんにゃく」！このターン攻撃すると次の相手急所率-10%。`, 'text-indigo-300');
+                break;
+            case 'gift': {
+                if (target.hand.length === 0) {
+                    const msg = '相手の手札が空のため交換できませんでした（ギフトは消費）';
+                    logMsg(`🎁 ${uName}は「ギフト」を使用。${msg}。`, 'text-slate-300');
+                    if (isPlayer) showToast(`🎁 ${msg}`, 'border-slate-500 text-slate-200');
+                    break;
+                }
+                if (user.hand.length === 0) {
+                    const msg = '自分の手札が空のため交換できませんでした（ギフトは消費）';
+                    logMsg(`🎁 ${uName}は「ギフト」を使用。${msg}。`, 'text-slate-300');
+                    if (isPlayer) showToast(`🎁 ${msg}`, 'border-slate-500 text-slate-200');
+                    break;
+                }
+
+                // 自分の手札から「ギフト」自身を可能な限り除外して候補を作成
+                const userCandidates = user.hand
+                    .map((c, i) => ({ card: c, idx: i }))
+                    .filter(item => item.card && item.card.id !== 'gift');
+                const pool = userCandidates.length > 0
+                    ? userCandidates
+                    : user.hand.map((c, i) => ({ card: c, idx: i }));
+
+                // レジェンドレア所持上限（1枚まで）を考慮したペアを優先探索
+                const validPairs = [];
+                for (const uItem of pool) {
+                    for (let tIdx = 0; tIdx < target.hand.length; tIdx++) {
+                        const tCard = target.hand[tIdx];
+                        const uGetsLegend = tCard && tCard.rarity === 'legend';
+                        const tGetsLegend = uItem.card && uItem.card.rarity === 'legend';
+                        const uWouldExceed = uGetsLegend && hasLegendInHand(user.hand, uItem.idx);
+                        const tWouldExceed = tGetsLegend && hasLegendInHand(target.hand, tIdx);
+                        if (!uWouldExceed && !tWouldExceed) {
+                            validPairs.push({ uIdx: uItem.idx, tIdx });
+                        }
+                    }
+                }
+
+                let pickedPair;
+                let replacedLegendNote = '';
+                if (validPairs.length > 0) {
+                    pickedPair = validPairs[Math.floor(Math.random() * validPairs.length)];
+                } else {
+                    const fallbackU = pool[Math.floor(Math.random() * pool.length)].idx;
+                    const fallbackT = Math.floor(Math.random() * target.hand.length);
+                    pickedPair = { uIdx: fallbackU, tIdx: fallbackT };
+                    replacedLegendNote = '（レジェンド上限調整済）';
+                }
+
+                const userCard = user.hand[pickedPair.uIdx];
+                const targetCard = target.hand[pickedPair.tIdx];
+
+                user.hand[pickedPair.uIdx] = { ...targetCard };
+                target.hand[pickedPair.tIdx] = { ...userCard };
+
+                normalizeHandConstraints(user, !isPlayer);
+                normalizeHandConstraints(target, isPlayer);
+
+                const logText = `${uName}は「ギフト」で「${userCard.name}」と「${targetCard.name}」を交換${replacedLegendNote}！`;
+                logMsg(`🎁 ${logText}`, 'text-pink-300 font-bold');
+                if (isPlayer) {
+                    showToast(`🎁 「${userCard.name}」⇄「${targetCard.name}」を交換！`, 'border-pink-400 text-pink-200');
+                }
+                break;
+            }
+            case 'cake': {
+                const heal = Math.round(user.maxHp * 0.4);
+                user.hp = Math.min(user.maxHp, user.hp + heal);
+                showPopup(isPlayer ? 'player-panel' : 'enemy-panel', `+${heal}`, '#34d399');
+                logMsg(`${uName}は「ケーキ」でHPを${heal}回復！`, 'text-emerald-300 font-bold');
+                break;
+            }
+            case 'clover':
+                user.buffs.clover = true;
+                logMsg(`${uName}は「四つ葉のクローバー」を発動！このターンの確率発動カードが90%にアップ！`, 'text-emerald-300 font-bold');
+                break;
+            case 'invest':
+                user.buffs.invest = true;
+                logMsg(`${uName}は「投資」を発動！次のターンにもらえるカードがハイパーレア以上になる！`, 'text-pink-300 font-bold');
+                break;
+            case 'seal_atk': {
+                const rate = user.buffs.clover ? 0.9 : 0.5;
+                if (Math.random() < rate) {
+                    target.buffs.seal_atk = true;
+                    logMsg(`${uName}は「攻撃封印」成功！次のターン相手は攻撃不可！`, 'text-amber-300 font-bold');
+                } else {
+                    logMsg(`${uName}は「攻撃封印」を使ったが失敗した…`, 'text-slate-400');
+                }
+                break;
+            }
+            case 'seal_hand': {
+                const rate = user.buffs.clover ? 0.9 : 0.3;
+                if (Math.random() < rate) {
+                    target.buffs.seal_hand = true;
+                    logMsg(`${uName}は「手札封印」成功！次のターン相手は手札使用不可！`, 'text-amber-300 font-bold');
+                } else {
+                    logMsg(`${uName}は「手札封印」を使ったが失敗した…`, 'text-slate-400');
+                }
+                break;
+            }
+            case 'heal_block': {
+                const rate = user.buffs.clover ? 0.9 : 0.5;
+                if (Math.random() < rate) {
+                    target.buffs.heal_block = true;
+                    logMsg(`${uName}は「回復阻止」成功！次のターン相手は回復系カード使用不可！`, 'text-rose-300 font-bold');
+                } else {
+                    logMsg(`${uName}は「回復阻止」を使ったが失敗した…`, 'text-slate-400');
+                }
+                break;
+            }
+            case 'force_shuffle': {
+                const count = target.hand.length;
+                target.hand = [];
+                fillHand(target, count, isPlayer);
+                logMsg(`${uName}は「強制シャッフル」で相手の手札をすべて入れ替えた！`, 'text-amber-300 font-bold');
+                break;
+            }
+            case 'bomb': {
+                const dmg = Math.max(1, Math.round(target.hp * 0.1));
+                target.hp -= dmg;
+                animateEl(tPanel, 'anim-shake');
+                showPopup(tPanel, `-${dmg}`, '#f97316');
+                logMsg(`${uName}は「ボム」を使用！現在HPの10%（${dmg}ダメージ）を与えた！`, 'text-orange-300 font-bold');
+                checkBattleEnd();
+                break;
+            }
+            case 'death_slot': {
+                const hitTarget = Math.random() < 0.5;
+                const victim = hitTarget ? target : user;
+                const vPanel = hitTarget ? tPanel : uPanel;
+                const vName = hitTarget ? (isPlayer ? '敵' : 'あなた') : uName;
+                const dmg = Math.max(1, Math.round(victim.hp * 0.5));
+                victim.hp -= dmg;
+                animateEl(vPanel, 'anim-shake');
+                showPopup(vPanel, `-${dmg}`, '#ef4444');
+                logMsg(`🎰 ${uName}の「デススロット」！${vName}が現在HPの50%（${dmg}ダメージ）を失った！`, 'text-rose-400 font-black');
+                checkBattleEnd();
+                break;
+            }
+            case 'my_turn':
+                user.buffs.my_turn = true;
+                logMsg(`${uName}は「ずっと俺のターン！！」を発動！次のターンも自分のターン！`, 'text-yellow-300 font-black');
+                break;
+            case 'phoenix':
+                user.buffs.phoenix = true;
+                user.buffs.phoenix_clover = !!user.buffs.clover;
+                logMsg(`${uName}は「不死鳥の加護」を付与！倒されても復活のチャンス！`, 'text-yellow-300 font-bold');
+                break;
+            case 'one_more':
+                if (isPlayer) {
+                    state.playerExtraCardUses = (state.playerExtraCardUses || 0) + 2;
+                } else {
+                    state.enemyExtraCardUses = (state.enemyExtraCardUses || 0) + 2;
+                }
+                logMsg(`🥁 ${uName}は「もう一回遊べるドン！！」を発動！このターンの特殊カード使用回数が＋2！`, 'text-yellow-300 font-black');
+                break;
+            default:
+                logMsg(`${uName}は「${card.name}」を使用した。`, 'text-slate-300');
+                break;
+        }
+    }
+
+    function openPickShuffleModal() {
+        const list = document.getElementById('pick-shuffle-list');
+        list.innerHTML = '';
+        state.player.hand.forEach((c, idx) => {
+            const btn = document.createElement('button');
+            btn.className = `w-full p-2.5 rounded-xl text-left flex items-center gap-2 text-white ${RARITIES[c.rarity].class}`;
+            btn.innerHTML = `<span class="text-xl">${c.icon}</span><span class="font-bold text-sm">${c.name}</span>`;
+            btn.onclick = () => {
+                state.player.hand[idx] = drawRandomCard(state.player.hand, false);
+                normalizeHandConstraints(state.player, false);
+                document.getElementById('pick-shuffle-modal').classList.add('hidden');
+                logMsg(`「${c.name}」を別の特殊カードに入れ替えた！`, 'text-blue-300');
+                renderBattle();
+            };
+            list.appendChild(btn);
+        });
+        document.getElementById('pick-shuffle-modal').classList.remove('hidden');
+    }
+
+    // ==================== 攻撃計算・処理 ====================
+    function calculateDamage(attacker, defender, isPlayer) {
+        const turnFlags = isPlayer ? state.playerTurnFlags : state.enemyTurnFlags;
+        const doubleAttack = !!(turnFlags.doubleAttack || attacker.buffs.double_atk);
+        const baseAtk = attacker.atk * (doubleAttack ? 2 : 1);
+
+        const evadeChance = Math.max(
+            0,
+            defender.evade + (defender.buffs.evade_up ? 10 : 0) + (defender.buffs.evade_up_30 ? 30 : 0) - (defender.buffs.evade_down ? 10 : 0)
+        );
+        if (Math.random() * 100 < evadeChance) {
+            return { dmg: 0, isCrit: false, evaded: true, doubleAttack, guardType: null };
+        }
+
+        const critChance = Math.max(
+            0,
+            attacker.crit + (attacker.buffs.crit_up ? 10 : 0) - (attacker.buffs.crit_down ? 10 : 0)
+        );
+        const isCrit = Math.random() * 100 < critChance;
+        let dmg = isCrit ? Math.round(baseAtk * attacker.critMult) : baseAtk;
+
+        let guardType = null;
+        if (defender.buffs.shield) {
+            dmg = Math.round(dmg * 0.5);
+            defender.buffs.shield = false;
+            guardType = 'shield';
+        } else if (defender.buffs.abs_defense) {
+            defender.buffs.abs_defense = false;
+            const defRate = defender.buffs.clover ? 0.9 : 0.5;
+            if (Math.random() < defRate) {
+                dmg = Math.round(dmg * 0.5);
+                guardType = 'abs_defense';
+            }
+        }
+
+        return { dmg, isCrit, evaded: false, doubleAttack, guardType };
+    }
+
+    function performAttack(attacker, defender, isPlayer) {
+        const aName = isPlayer ? 'あなた' : '敵';
+        const dPanel = isPlayer ? 'enemy-panel' : 'player-panel';
+        const aCard = isPlayer ? 'player-card-visual' : 'enemy-card-visual';
+
+        animateEl(aCard, isPlayer ? 'anim-attack-p' : 'anim-attack-e');
+
+        const calc = calculateDamage(attacker, defender, isPlayer);
+        if (calc.evaded) {
+            showPopup(dPanel, 'MISS!', '#38bdf8');
+            logMsg(`${aName}の攻撃！${calc.doubleAttack ? '連撃(×2)適用・' : ''}しかし相手は華麗に回避した！`, 'text-sky-300');
+            if (isPlayer) {
+                state.playerTurnFlags.doubleAttack = false;
+                delete attacker.buffs.double_atk;
+            } else {
+                state.enemyTurnFlags.doubleAttack = false;
+                delete attacker.buffs.double_atk;
+            }
+            return;
+        }
+
+        if (calc.guardType === 'shield') {
+            logMsg(`シールドが発動しダメージ半減！`, 'text-cyan-300');
+        } else if (calc.guardType === 'abs_defense') {
+            logMsg(`絶対防御が成功しダメージ半減！`, 'text-purple-300');
+        }
+
+        const dmg = calc.dmg;
+        defender.hp -= dmg;
+        animateEl(dPanel, 'anim-shake');
+        showPopup(dPanel, `${calc.isCrit ? 'CRITICAL! ' : ''}-${dmg}`, calc.isCrit ? '#fbbf24' : '#fb7185');
+        const doubleTag = calc.doubleAttack ? '連撃(×2)適用・' : '';
+        logMsg(
+            `${aName}の攻撃！${doubleTag}${calc.isCrit ? '急所に命中！' : ''}${dmg}ダメージ！`,
+            calc.isCrit ? 'text-amber-300 font-black' : 'text-rose-200'
+        );
+
+        // 攻撃完了後に連撃フラグをリセット
+        if (isPlayer) {
+            state.playerTurnFlags.doubleAttack = false;
+            delete attacker.buffs.double_atk;
+        } else {
+            state.enemyTurnFlags.doubleAttack = false;
+            delete attacker.buffs.double_atk;
+        }
+
+        // 吸血
+        if (attacker.buffs.vampire) {
+            const heal = Math.round(dmg * 0.5);
+            attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+            showPopup(isPlayer ? 'player-panel' : 'enemy-panel', `+${heal}`, '#34d399');
+            logMsg(`吸血効果でHPを${heal}回復！`, 'text-emerald-300');
+        }
+        // 鈍足・こんにゃく付与
+        if (attacker.buffs.slow_next) {
+            defender.buffs.evade_down = true;
+            attacker.buffs.slow_next = false;
+        }
+        if (attacker.buffs.konnyaku_next) {
+            defender.buffs.crit_down = true;
+            attacker.buffs.konnyaku_next = false;
+        }
+        // 呪い反射
+        if (defender.buffs.curse) {
+            const refl = Math.round(attacker.atk * 0.5);
+            attacker.hp -= refl;
+            defender.buffs.curse = false;
+            showPopup(isPlayer ? 'player-panel' : 'enemy-panel', `呪い -${refl}`, '#e879f9');
+            logMsg(`呪いの反射！${aName}にも${refl}ダメージ！`, 'text-fuchsia-300');
+        }
+
+        checkBattleEnd();
+    }
+
+    // ==================== 勝敗判定・不死鳥 ====================
+    function checkBattleEnd() {
+        // プレイヤー死亡チェック（不死鳥の加護）
+        if (state.player.hp <= 0) {
+            if (state.player.buffs.phoenix) {
+                state.player.buffs.phoenix = false;
+                const revRate = state.player.buffs.phoenix_clover ? 0.9 : 0.5;
+                state.player.buffs.phoenix_clover = false;
+                if (Math.random() < revRate) {
+                    state.player.hp = Math.round(state.player.maxHp * 0.3);
+                    showPopup('player-panel', '復活！', '#fde047');
+                    logMsg(`🔥 不死鳥の加護が発動！HP30%で蘇った！`, 'text-yellow-300 font-black');
+                    renderBattle();
+                    return false;
+                } else {
+                    logMsg(`不死鳥の加護は発動しなかった…`, 'text-slate-400');
+                }
+            }
+            gameOver();
+            return true;
+        }
+        // 敵撃破チェック
+        if (state.enemy.hp <= 0) {
+            onEnemyDefeated();
+            return true;
+        }
+        return false;
+    }
+
+    // ==================== ターン終了・敵AI ====================
+    function endPlayerTurn() {
+        if (!state.isPlayerTurn || state.busy) return;
+        const keepTurn = state.player.buffs.my_turn;
+
+        // ターン終了時バフクリア
+        state.enemyReveal = false;
+        state.playerTurnFlags.doubleAttack = false;
+        state.playerExtraCardUses = 0;
+        delete state.player.buffs.double_atk;
+        delete state.player.buffs.vampire;
+        delete state.player.buffs.crit_up;
+        delete state.player.buffs.clover;
+        delete state.player.buffs.heal_block;
+        delete state.player.buffs.no_atk_turn;
+        delete state.player.buffs.seal_atk;
+        delete state.player.buffs.seal_hand;
+        delete state.player.buffs.my_turn;
+        delete state.enemy.buffs.evade_up;
+        delete state.enemy.buffs.evade_up_30;
+        delete state.enemy.buffs.evade_down;
+        delete state.enemy.buffs.crit_down;
+
+        if (keepTurn) {
+            state.turn++;
+            state.playerAttacked = false;
+            const minR = state.player.buffs.invest ? 'hyper' : null;
+            delete state.player.buffs.invest;
+            fillHand(state.player, getHandMax(), false, minR);
+            state.playerCardsUsed = 0;
+            logMsg(`⏳ ずっと俺のターン！！再びあなたのターンです！`, 'text-yellow-300 font-black');
+            renderBattle();
+            return;
+        }
+
+        state.isPlayerTurn = false;
+        state.busy = true;
+        renderBattle();
+        setTimeout(runEnemyTurn, 600);
+    }
+
+    function runEnemyTurn() {
+        if (state.enemy.hp <= 0 || state.player.hp <= 0) return;
+        const e = state.enemy;
+        const p = state.player;
+        state.enemyCardsUsed = 0;
+
+        // 敵の特殊カード使用
+        if (!e.buffs.seal_hand) {
+            const healCardIds = ['food', 'cake', 'vampire'];
+            for (let i = 0; i < getCardUseLimit(true); i++) {
+                if (e.hand.length === 0) break;
+                // 回復系カードはあまり使用しない（他のカードがあれば優先し、確率で温存）
+                let pickIdx = 0;
+                const nonHealIndices = e.hand
+                    .map((card, idx) => (!healCardIds.includes(card.id) ? idx : -1))
+                    .filter(idx => idx !== -1);
+                if (healCardIds.includes(e.hand[0].id) && nonHealIndices.length > 0 && Math.random() < 0.8) {
+                    pickIdx = nonHealIndices[0];
+                }
+                const c = e.hand.splice(pickIdx, 1)[0];
+                if (e.buffs.heal_block && healCardIds.includes(c.id)) {
+                    logMsg(`敵は回復阻止中で「${c.name}」を使えなかった！`, 'text-rose-300');
+                    state.enemyCardsUsed++;
+                    continue;
+                }
+                executeCard(c, e, p, false);
+                state.enemyCardsUsed++;
+                if (p.hp <= 0 || e.hp <= 0) return;
+            }
+        } else {
+            logMsg(`敵は手札封印中でカードが使えない！`, 'text-amber-300');
+        }
+
+        renderBattle();
+
+        setTimeout(() => {
+            if (e.hp <= 0 || p.hp <= 0) return;
+            if (!e.buffs.seal_atk && !e.buffs.no_atk_turn) {
+                performAttack(e, p, false);
+            } else {
+                logMsg(`敵はこのターン攻撃できない！`, 'text-amber-300');
+            }
+            if (p.hp <= 0 || e.hp <= 0) return;
+
+            const enemyKeepTurn = e.buffs.my_turn;
+            state.enemyTurnFlags.doubleAttack = false;
+            state.enemyExtraCardUses = 0;
+            delete e.buffs.double_atk;
+            delete e.buffs.vampire;
+            delete e.buffs.crit_up;
+            delete e.buffs.clover;
+            delete e.buffs.heal_block;
+            delete e.buffs.no_atk_turn;
+            delete e.buffs.seal_atk;
+            delete e.buffs.seal_hand;
+            delete e.buffs.my_turn;
+            delete p.buffs.evade_up;
+            delete p.buffs.evade_up_30;
+            delete p.buffs.evade_down;
+            delete p.buffs.crit_down;
+
+            const eMinR = e.buffs.invest ? 'hyper' : null;
+            delete e.buffs.invest;
+            fillHand(e, getHandMax(), true, eMinR);
+
+            if (enemyKeepTurn) {
+                logMsg(`敵の「ずっと俺のターン！！」発動！`, 'text-rose-400 font-black');
+                setTimeout(runEnemyTurn, 700);
+                return;
+            }
+
+            // 次のプレイヤーターン開始
+            state.turn++;
+            state.isPlayerTurn = true;
+            state.busy = false;
+            state.playerAttacked = false;
+            state.playerCardsUsed = 0;
+            const pMinR = state.player.buffs.invest ? 'hyper' : null;
+            delete state.player.buffs.invest;
+            fillHand(state.player, getHandMax(), false, pMinR);
+            logMsg(`--- ${state.turn}ターン目：あなたのターン ---`, 'text-amber-300 font-bold');
+            renderBattle();
+        }, 700);
+    }
+
+    // ==================== 敵撃破・報酬・セーブ ====================
+    function onEnemyDefeated() {
+        const wasBoss = state.enemy.isBoss;
+        state.kills++;
+        state.rerollUsed = false;
+
+        document.getElementById('boss-bonus-banner').classList.toggle('hidden', !wasBoss);
+        if (wasBoss) {
+            state.player.maxHp += 20;
+            state.player.atk += 10;
+            state.player.hp = Math.min(state.player.maxHp, state.player.hp + Math.round(state.player.maxHp * 0.5));
+        }
+
+        const msBanner = document.getElementById('milestone-banner');
+        if (state.kills === 40) {
+            msBanner.textContent = '🎊 撃破40回達成！手札上限が 5枚 → 7枚 にアップ！';
+            msBanner.classList.remove('hidden');
+        } else if (state.kills === 50) {
+            msBanner.textContent = '🎊 撃破50回達成！1ターンに使える特殊カードが 2枚 → 3枚 にアップ！';
+            msBanner.classList.remove('hidden');
+        } else {
+            msBanner.classList.add('hidden');
+        }
+
+        document.getElementById('reward-subtitle').textContent = `現在の撃破数: ${state.kills}回 ／ 能力を1つ選んでください`;
+        document.getElementById('btn-reroll').disabled = false;
+        document.getElementById('btn-reroll').textContent = '🔄 やり直し (残1回)';
+        renderRewardOptions();
+        showScreen('reward-screen');
+    }
+
+    function renderRewardOptions() {
+        const pool = [...UPGRADES].sort(() => Math.random() - 0.5).slice(0, 3);
+        const box = document.getElementById('reward-options');
+        box.innerHTML = '';
+        pool.forEach(u => {
+            const btn = document.createElement('button');
+            btn.className = 'w-full p-3 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-500 text-left flex items-center gap-3 active:scale-95 transition';
+            btn.innerHTML = `
+                <span class="text-2xl">${u.icon}</span>
+                <div>
+                    <div class="font-black text-sm text-amber-300">${u.title}</div>
+                    <div class="text-[11px] text-slate-300">${u.desc}</div>
+                </div>
+            `;
+            btn.onclick = () => applyUpgrade(u.id);
+            box.appendChild(btn);
+        });
+    }
+
+    function applyUpgrade(id) {
+        const p = state.player;
+        if (id === 'hp_max') p.maxHp += 30;
+        if (id === 'atk') p.atk += 15;
+        if (id === 'crit') p.crit = Math.min(70, p.crit + 5);
+        if (id === 'crit_mult') p.critMult = Math.round((p.critMult + 0.1) * 10) / 10;
+        if (id === 'evade') p.evade = Math.min(40, p.evade + 5);
+        if (id === 'heal') p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.45));
+        startMatch();
+    }
+
+    function saveAndQuit() {
+        const data = { kills: state.kills, player: state.player };
+        localStorage.setItem(STORAGE_SAVE, JSON.stringify(data));
+        initStartScreen();
+    }
+
+    // ==================== ゲームオーバー & ランキング ====================
+    function gameOver() {
+        localStorage.removeItem(STORAGE_SAVE);
+        saveRanking(state.kills);
+        document.getElementById('go-kills').textContent = state.kills;
+        showScreen('gameover-screen');
+    }
+
+    function saveRanking(score) {
+        let list = JSON.parse(localStorage.getItem(STORAGE_RANKING) || '[]');
+        list.push({ score, date: new Date().toLocaleDateString('ja-JP') });
+        list.sort((a, b) => b.score - a.score);
+        list = list.slice(0, 10);
+        localStorage.setItem(STORAGE_RANKING, JSON.stringify(list));
+    }
+
+    function renderRanking() {
+        const list = JSON.parse(localStorage.getItem(STORAGE_RANKING) || '[]');
+        const box = document.getElementById('ranking-list');
+        if (list.length === 0) {
+            box.innerHTML = '<div class="text-slate-400 text-center py-2">まだ記録がありません</div>';
+            return;
+        }
+        box.innerHTML = list.map((r, i) => `
+            <div class="flex justify-between items-center px-2 py-1 rounded bg-slate-800/80">
+                <span class="font-bold ${i < 3 ? 'text-amber-300' : 'text-slate-300'}">${i + 1}位</span>
+                <span class="font-black text-emerald-300">${r.score} 回撃破</span>
+                <span class="text-[10px] text-slate-400">${r.date}</span>
+            </div>
+        `).join('');
+    }
+
+    function renderCardList() {
+        const box = document.getElementById('cardlist-content');
+        box.innerHTML = CARDS.map(c => {
+            const r = RARITIES[c.rarity];
+            return `
+                <div class="rounded-xl p-2.5 flex items-start gap-2.5 ${r.class}">
+                    <span class="text-2xl leading-none mt-0.5">${c.icon}</span>
+                    <div class="flex-1">
+                        <div class="flex justify-between items-center">
+                            <span class="font-black text-sm text-white">${c.name}</span>
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-black/40 ${r.textColor}">${r.label}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-100 mt-0.5 leading-snug">${c.desc}</p>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ==================== 初期化 & イベント登録 ====================
+    function initStartScreen() {
+        renderRanking();
+        const saved = localStorage.getItem(STORAGE_SAVE);
+        const startBtn = document.getElementById('btn-start');
+        const newBtn = document.getElementById('btn-new-game');
+        if (saved) {
+            startBtn.textContent = '再びゲームスタート';
+            newBtn.classList.remove('hidden');
+        } else {
+            startBtn.textContent = 'ゲームスタート';
+            newBtn.classList.add('hidden');
+        }
+        showScreen('start-screen');
+    }
+
+    window.onload = () => {
+        renderCardList();
+        initStartScreen();
+
+        document.getElementById('btn-start').onclick = () => {
+            const saved = localStorage.getItem(STORAGE_SAVE);
+            if (saved) {
+                const data = JSON.parse(saved);
+                state.kills = data.kills;
+                state.player = data.player;
+            } else {
+                state.kills = 0;
+                state.player = createInitialPlayer();
+            }
+            startMatch();
+        };
+
+        document.getElementById('btn-new-game').onclick = () => {
+            localStorage.removeItem(STORAGE_SAVE);
+            state.kills = 0;
+            state.player = createInitialPlayer();
+            startMatch();
+        };
+
+        document.getElementById('btn-attack').onclick = () => {
+            if (!state.isPlayerTurn || state.busy || state.playerAttacked) return;
+            state.playerAttacked = true;
+            performAttack(state.player, state.enemy, true);
+            renderBattle();
+        };
+
+        document.getElementById('btn-end-turn').onclick = endPlayerTurn;
+
+        document.getElementById('btn-close-card-modal').onclick =
+        document.getElementById('btn-cancel-card').onclick = () => {
+            document.getElementById('card-modal').classList.add('hidden');
+        };
+
+        document.getElementById('btn-use-card').onclick = () => {
+            const idx = state.selectedCardIndex;
+            if (idx === null) return;
+            const cardLimit = getCardUseLimit(false);
+            if (!state.isPlayerTurn || state.busy || state.player.buffs.seal_hand || state.playerCardsUsed >= cardLimit) {
+                document.getElementById('card-modal').classList.add('hidden');
+                state.selectedCardIndex = null;
+                showToast(`⚠️ このターンはこれ以上使えません（上限${cardLimit}枚）`, 'border-amber-400 text-amber-200');
+                return;
+            }
+            const targetCard = state.player.hand[idx];
+            if (state.player.buffs.heal_block && targetCard && ['cake', 'food', 'vampire'].includes(targetCard.id)) {
+                document.getElementById('card-modal').classList.add('hidden');
+                state.selectedCardIndex = null;
+                showToast('💔 回復阻止中のため使用できません', 'border-rose-400 text-rose-200');
+                return;
+            }
+            const card = state.player.hand.splice(idx, 1)[0];
+            state.selectedCardIndex = null;
+            state.playerCardsUsed++;
+            document.getElementById('card-modal').classList.add('hidden');
+            executeCard(card, state.player, state.enemy, true);
+            renderBattle();
+        };
+
+        document.getElementById('btn-reroll').onclick = () => {
+            if (state.rerollUsed) return;
+            state.rerollUsed = true;
+            document.getElementById('btn-reroll').disabled = true;
+            document.getElementById('btn-reroll').textContent = '🔄 やり直し (残0回)';
+            renderRewardOptions();
+        };
+
+        document.getElementById('btn-save-quit').onclick = saveAndQuit;
+        document.getElementById('btn-go-title').onclick = initStartScreen;
+
+        document.getElementById('btn-open-cardlist').onclick =
+        document.getElementById('btn-battle-cardlist').onclick = () => {
+            document.getElementById('cardlist-modal').classList.remove('hidden');
+        };
+        document.getElementById('btn-close-cardlist').onclick = () => {
+            document.getElementById('cardlist-modal').classList.add('hidden');
+        };
+    };
+    </script>
+</body>
+</html>
